@@ -1,0 +1,35 @@
+{
+  "description": "Static site-wide sidebar, heading colours and upload size",
+  "steps": [
+    {
+      "name": "Navigation: one site-wide menu, no per-folder menus",
+      "method": "PUT",
+      "path": "/sites/{siteId}",
+      "body": {
+        "navigation": {
+          "createFolderMenus": false,
+          "addPagesToParentMenu": false,
+          "showFolderPages": false,
+          "showParentLink": false
+        }
+      }
+    },
+    {
+      "name": "Theme: heading colours (CSS override)",
+      "method": "PUT",
+      "path": "/sites/{siteId}/theme",
+      "body": {
+        "injectCSS": ".page-contents {\n  --content-h1: #11479c;\n  --content-h1-rule: #11479c;\n}\n.page-contents h2 { color: #2075cd; }\n.page-contents h3 { color: #2fa3fe; }\n.page-contents h4 { color: #3ed1ff; }\n\n.body--dark .page-contents {\n  --content-h1: #3ed1ff;\n  --content-h1-rule: #3ed1ff;\n}\n.body--dark .page-contents h2 { color: #2fa3fe; }\n.body--dark .page-contents :is(h3, h4) { color: #2075cd; }\n"
+      }
+    },
+    {
+      "name": "Security: 50 MB uploads",
+      "method": "PUT",
+      "path": "/system/security",
+      "body": {
+        "uploadMaxFileSize": 52428800
+      },
+      "restart": true
+    }
+  ]
+}

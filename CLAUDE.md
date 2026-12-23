@@ -46,7 +46,8 @@ The backend is **TypeScript 7**; `frontend/` and `blocks/` are JavaScript. See
   `frontend/vite.config.js` in dev mode to learn the proxy target port.
 - `assets/` — **build output** of the frontend (`vite build` writes here), plus static assets under
   `assets/_assets/`. Served by the backend. Don't hand-edit.
-- `dev/` — deployment/packaging artifacts: `dev/build/Dockerfile` (production image), `dev/chart/`
+- `dev/` — deployment/packaging artifacts: `dev/build/Dockerfile` (production image; `dev/build/README.md` covers building it from a
+  Windows checkout, as a local test stack or for Amazon ECR), `dev/chart/`
   (the 3.x Helm chart, published as an OCI artifact — its `README.md` is the reference), `dev/packer/`.
   `dev/helm/` is the 2.x chart and nothing for 3.x should be built on it.
 - `.devcontainer/` — VS Code dev container (app + postgres + pgAdmin + mailpit via docker-compose).

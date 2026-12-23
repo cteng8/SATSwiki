@@ -1,0 +1,4 @@
+# Database snapshots hold real accounts and content: keep them out of git.
+*
+!.gitignore
+!00-restore-dumps.sh

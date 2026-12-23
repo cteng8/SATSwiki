@@ -1,0 +1,20 @@
+# The image is built from what dev/build/Dockerfile copies: assets/, blocks/compiled/, backend/,
+# dev/build/config.yml and LICENSE. Everything else stays out of the build context -- above all the
+# node_modules folders, which in a Windows checkout hold Windows binaries, and anything holding data.
+**/node_modules
+.git
+.devcontainer
+.claude
+.vscode
+frontend
+blocks/*
+!blocks/compiled
+dev/chart
+dev/helm
+dev/packer
+dev/build/local
+/config.yml
+/config.test.yml
+/data
+/data-test
+/repo

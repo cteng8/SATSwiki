@@ -1,0 +1,57 @@
+# A local test stack for an image built by `dev/build/build.sh local`: the wiki, its own PostgreSQL
+# and a Mailpit inbox. Started and stopped by build.sh, under the project name `wiki-local`, so its
+# volumes and network never touch a dev container's. See dev/build/README.md.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: wikilocal
+      POSTGRES_DB: wiki
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # -> Run once, when db-data is empty: restores any database snapshot placed in seed/db
+      - ./seed/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wiki -d wiki']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  wiki:
+    image: ${WIKI_LOCAL_IMAGE:-wiki:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '${WIKI_LOCAL_PORT:-8080}:3000'
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: wiki
+      DB_PASS: wikilocal
+      DB_NAME: wiki
+      DB_SSL: 'false'
+      # -> Only read on the first start against an empty database. With ADMIN_PASS set, the seeded
+      #    administrator is not forced through a password change, so the settings preload can sign in.
+      ADMIN_EMAIL: ${WIKI_ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASS: ${WIKI_ADMIN_PASS:-localadmin}
+    volumes:
+      - wiki-content:/wiki/data/content
+      - wiki-repo:/wiki/data/repo
+
+  # -> Accepts all mail and delivers none. Point the wiki at it under Admin -> Mail: host `mailpit`,
+  #    port 1025, TLS off, no credentials. Read it at http://localhost:8026.
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - '${WIKI_LOCAL_MAIL_PORT:-8026}:8025'
+
+volumes:
+  db-data:
+  wiki-content:
+  wiki-repo:

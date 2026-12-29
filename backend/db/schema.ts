@@ -278,6 +278,11 @@ export const authentication = pgTable('authentication', {
   config: jsonb().notNull().default({}),
   registration: boolean().notNull().default(false),
   allowedEmailRegex: varchar({ length: 255 }).notNull().default(''),
+  // -> Whole domains, lowercase and without the `@`. Checked after `allowedEmailRegex`
+  allowedEmailDomains: text()
+    .array()
+    .notNull()
+    .default(sql`ARRAY[]::text[]`),
   autoEnrollGroups: uuid().array().default([])
 })
 

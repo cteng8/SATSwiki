@@ -1757,6 +1757,7 @@ async function routes(app: FastifyInstance) {
           displayName: req.body.displayName,
           isEnabled: req.body.isEnabled,
           allowedEmailRegex: req.body.allowedEmailRegex,
+          allowedEmailDomains: req.body.allowedEmailDomains,
           autoEnrollGroups: req.body.autoEnrollGroups
         })) ?? WIKI.models.authentication.validateConfig(req.body.module, req.body.config)
       if (invalid) {
@@ -1837,6 +1838,7 @@ async function routes(app: FastifyInstance) {
         'isEnabled',
         'registration',
         'allowedEmailRegex',
+        'allowedEmailDomains',
         'autoEnrollGroups',
         'config'
       ] as const) {

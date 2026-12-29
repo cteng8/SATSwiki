@@ -158,6 +158,12 @@ export async function registerSchemas(app: FastifyInstance): Promise<void> {
       allowedEmailRegex: {
         type: 'string'
       },
+      allowedEmailDomains: {
+        type: 'array',
+        items: {
+          type: 'string'
+        }
+      },
       autoEnrollGroups: {
         type: 'array',
         items: {
@@ -205,6 +211,15 @@ export async function registerSchemas(app: FastifyInstance): Promise<void> {
         maxLength: 255,
         description:
           'Must be a valid regular expression. Limits which addresses an account may be created for, and applies where registration does — a pattern that will not compile allows nobody.'
+      },
+      allowedEmailDomains: {
+        type: 'array',
+        items: {
+          type: 'string',
+          maxLength: 255
+        },
+        description:
+          'Domains an account may be created for, such as `example.com`. Matched whole and regardless of case, so a subdomain has to be listed itself. Checked after `allowedEmailRegex`: where both are set, an address has to pass both. Empty allows any domain.'
       },
       autoEnrollGroups: {
         type: 'array',

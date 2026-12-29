@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { load } from 'js-yaml'
 import { asc, eq } from 'drizzle-orm'
+import { uniq } from 'es-toolkit/array'
 import { isSensitiveMask, parseModuleProps } from '../helpers/common.ts'
 import { authentication as authenticationTable, groups as groupsTable } from '../db/schema.ts'
 import type { ModuleProp } from '../helpers/common.ts'
@@ -150,8 +151,20 @@ export interface AuthStrategy {
   isEnabled: boolean
   registration: boolean
   allowedEmailRegex: string
+  allowedEmailDomains: string[]
   autoEnrollGroups: string[]
   config: Record<string, any>
+}
+
+/** A bare domain: no `@`, no wildcard, nothing a comparison with an address could never equal. */
+const EMAIL_DOMAIN_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N}.-]*[\p{L}\p{N}])?$/u
+
+/**
+ * Email domains in the one form they are stored and compared in: lowercase, without the leading `@`
+ * people tend to type, each listed once.
+ */
+function normalizeEmailDomains(domains: string[]): string[] {
+  return uniq(domains.map((d) => d.trim().replace(/^@/, '').toLowerCase()).filter(Boolean))
 }
 
 /** The module every wiki ships with. */
@@ -485,6 +498,7 @@ class Authentication {
     displayName?: string
     isEnabled?: boolean
     allowedEmailRegex?: string
+    allowedEmailDomains?: string[]
     autoEnrollGroups?: string[]
   }): Promise<string | null> {
     if (strategy.displayName !== undefined && strategy.displayName.trim().length < 1) {
@@ -499,6 +513,12 @@ class Authentication {
       } catch (err: any) {
         return `The allowed email pattern is not a valid regular expression: ${err.message}`
       }
+    }
+    const badDomain = normalizeEmailDomains(strategy.allowedEmailDomains ?? []).find(
+      (d) => !EMAIL_DOMAIN_PATTERN.test(d)
+    )
+    if (badDomain) {
+      return `"${badDomain}" is not a valid email domain. Enter whole domains such as example.com, without wildcards.`
     }
     if (strategy.autoEnrollGroups && strategy.autoEnrollGroups.length > 0) {
       if (strategy.autoEnrollGroups.includes(WIKI.data.systemIds.guestsGroupId)) {
@@ -525,6 +545,7 @@ class Authentication {
     isEnabled?: boolean
     registration?: boolean
     allowedEmailRegex?: string
+    allowedEmailDomains?: string[]
     autoEnrollGroups?: string[]
     config?: Record<string, any>
   }): Promise<string> {
@@ -537,6 +558,7 @@ class Authentication {
         isEnabled: values.isEnabled ?? true,
         registration: values.registration ?? false,
         allowedEmailRegex: values.allowedEmailRegex ?? '',
+        allowedEmailDomains: normalizeEmailDomains(values.allowedEmailDomains ?? []),
         autoEnrollGroups: values.autoEnrollGroups ?? [],
         config: this.buildConfig(values.module, values.config)
       })
@@ -561,6 +583,7 @@ class Authentication {
       isEnabled?: boolean
       registration?: boolean
       allowedEmailRegex?: string
+      allowedEmailDomains?: string[]
       autoEnrollGroups?: string[]
       config?: Record<string, any>
     }
@@ -582,6 +605,9 @@ class Authentication {
     }
     if (patch.allowedEmailRegex !== undefined) {
       values.allowedEmailRegex = patch.allowedEmailRegex
+    }
+    if (patch.allowedEmailDomains !== undefined) {
+      values.allowedEmailDomains = normalizeEmailDomains(patch.allowedEmailDomains)
     }
     if (patch.autoEnrollGroups !== undefined) {
       values.autoEnrollGroups = patch.autoEnrollGroups

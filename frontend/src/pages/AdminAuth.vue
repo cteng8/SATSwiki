@@ -257,6 +257,33 @@
                       suffix="/" />
                   </w-item-section>
                 </w-item>
+                <w-separator class="my-2" inset />
+                <w-item>
+                  <blueprint-icon icon="private" />
+                  <w-item-section>
+                    <w-item-label>{{ t(`admin.auth.allowedEmailDomains`) }}</w-item-label>
+                    <w-item-label caption>{{
+                      t(`admin.auth.allowedEmailDomainsHint`)
+                    }}</w-item-label>
+                  </w-item-section>
+                  <w-item-section>
+                    <w-select
+                      v-model="state.strategy.allowedEmailDomains"
+                      :options="state.strategy.allowedEmailDomains"
+                      multiple
+                      use-input
+                      use-chips
+                      create
+                      hide-dropdown-icon
+                      options-dense
+                      dense
+                      hide-bottom-space
+                      :placeholder="t(`admin.auth.allowedEmailDomainsPlaceholder`)"
+                      :no-options-label="t(`admin.auth.allowedEmailDomainsPlaceholder`)"
+                      :aria-label="t(`admin.auth.allowedEmailDomains`)"
+                      @create="addEmailDomains" />
+                  </w-item-section>
+                </w-item>
               </template>
             </w-card>
             <!-- ----------------------- -->
@@ -520,6 +547,7 @@
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, reactive, watch } from 'vue'
 import { v4 as uuid } from 'uuid'
+import { uniq } from 'es-toolkit/array'
 
 import { useDark } from '@/composables/dark'
 import { useMeta } from '@/composables/meta'
@@ -749,6 +777,18 @@ async function refresh() {
   })
 }
 
+/** Add what was typed, which may be several domains pasted at once, in the form the server stores. */
+function addEmailDomains(typed) {
+  const domains = typed
+    .split(/[\s,;]+/)
+    .map((d) => d.replace(/^@/, '').toLowerCase())
+    .filter(Boolean)
+  state.strategy.allowedEmailDomains = uniq([
+    ...(state.strategy.allowedEmailDomains ?? []),
+    ...domains
+  ])
+}
+
 function configIfCheck(ifs) {
   if (!ifs || ifs.length < 1) {
     return true
@@ -773,6 +813,7 @@ function payloadFor(str) {
     isEnabled: str.isEnabled,
     registration: str.registration,
     allowedEmailRegex: str.allowedEmailRegex ?? '',
+    allowedEmailDomains: str.allowedEmailDomains ?? [],
     autoEnrollGroups: str.autoEnrollGroups ?? [],
     config
   }
@@ -879,6 +920,7 @@ function addStrategy(mod) {
     isEnabled: false,
     registration: false,
     allowedEmailRegex: '',
+    allowedEmailDomains: [],
     autoEnrollGroups: [],
     strategy: mod,
     config: buildConfigEditor(mod.props, {})

@@ -277,6 +277,33 @@ function strategyEnrollGroups(strategy: AuthStrategy): string[] {
 }
 
 /**
+ * Whether a strategy lets an account be created for an address: the regular expression first, then
+ * the list of domains. Each is skipped when it is not set, and an address has to pass every one that
+ * is. A domain is matched whole, so `example.com` does not cover `sub.example.com`.
+ *
+ * @param email The address, already lowercased and trimmed
+ */
+function isEmailAllowed(strategy: AuthStrategy, email: string): boolean {
+  if (strategy.allowedEmailRegex) {
+    try {
+      if (!new RegExp(strategy.allowedEmailRegex).test(email)) {
+        return false
+      }
+    } catch (err: any) {
+      // -> A pattern that will not compile allows nobody, rather than everybody
+      WIKI.logger.warn(
+        `Strategy ${strategy.id} has an invalid email pattern, refusing: ${err.message}`
+      )
+      return false
+    }
+  }
+  if (strategy.allowedEmailDomains.length > 0) {
+    return strategy.allowedEmailDomains.includes(email.slice(email.lastIndexOf('@') + 1))
+  }
+  return true
+}
+
+/**
  * The `userKeys` kinds that stand for a sign-in, or for a change to how one is made: the
  * continuations of a half-finished login (`tfa`, `tfaSetup`, `changePwd`), a 2FA enrolment started
  * from the profile page (`tfaSetupProfile`) and an e-mailed password reset link (`resetPwd`). Each was
@@ -2132,7 +2159,7 @@ class Users {
    *
    * Registration is refused rather than silently allowed: a wiki that has not opened its doors to a
    * provider gets `ERR_REGISTRATION_DISABLED` for an unknown account, and one that has can still
-   * limit who by, with the strategy's email allow-list pattern.
+   * limit who by, with the strategy's email pattern and domain list.
    *
    * @throws `ERR_REGISTRATION_DISABLED`, `ERR_EMAIL_NOT_ALLOWED`, `ERR_INACTIVE_USER`
    */
@@ -2169,19 +2196,8 @@ class Users {
         )
         throw new Error('ERR_REGISTRATION_DISABLED')
       }
-      if (strategy.allowedEmailRegex) {
-        let allowed = false
-        try {
-          allowed = new RegExp(strategy.allowedEmailRegex).test(email)
-        } catch (err: any) {
-          // -> A pattern that will not compile allows nobody, rather than everybody
-          WIKI.logger.warn(
-            `Strategy ${strategy.id} has an invalid email pattern, refusing: ${err.message}`
-          )
-        }
-        if (!allowed) {
-          throw new Error('ERR_EMAIL_NOT_ALLOWED')
-        }
+      if (!isEmailAllowed(strategy, email)) {
+        throw new Error('ERR_EMAIL_NOT_ALLOWED')
       }
       const userId = await this.createUser({
         name: profile.name || email,
@@ -2938,22 +2954,11 @@ class Users {
     }
 
     const address = email.toLowerCase().trim()
-    if (strategy.allowedEmailRegex) {
-      let allowed = false
-      try {
-        allowed = new RegExp(strategy.allowedEmailRegex).test(address)
-      } catch (err: any) {
-        // -> A pattern that will not compile allows nobody, rather than everybody
-        WIKI.logger.warn(
-          `Strategy ${strategy.id} has an invalid email pattern, refusing: ${err.message}`
-        )
-      }
-      if (!allowed) {
-        WIKI.models.flags.authDebug(
-          `Registration refused for <${address}>: the address is outside strategy ${strategy.id}'s allow-list`
-        )
-        throw new Error('ERR_EMAIL_NOT_ALLOWED')
-      }
+    if (!isEmailAllowed(strategy, address)) {
+      WIKI.models.flags.authDebug(
+        `Registration refused for <${address}>: the address is outside strategy ${strategy.id}'s allow-list`
+      )
+      throw new Error('ERR_EMAIL_NOT_ALLOWED')
     }
     if (await this.getByEmail(address)) {
       throw new Error('ERR_ACCOUNT_ALREADY_EXISTS')

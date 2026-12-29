@@ -9,6 +9,99 @@ modes:
 
 Both are one command: `bash dev/build/build.sh <mode>`, run from WSL in the repo root.
 
+## Quick start: a local test wiki on WSL
+
+From nothing to a running wiki at http://localhost:8080. Each step links to the details further down.
+
+1. **Install WSL 2** (PowerShell, as administrator): `wsl --install -d Ubuntu`, reboot, and create
+   your Linux user when Ubuntu first opens. If WSL is already installed, run `wsl --update` and check
+   that `wsl -l -v` shows `VERSION 2`.
+2. **Give WSL enough memory** for the frontend build: create `C:\Users\<you>\.wslconfig` with
+   `memory=10GB` and `swap=8GB` under `[wsl2]` (see [Windows](#windows)), then `wsl --shutdown`.
+3. **Install Docker Desktop**, then in its settings turn on **General → Use the WSL 2 based engine**
+   and **Resources → WSL Integration** for Ubuntu. Don't install Docker inside Ubuntu as well.
+4. **Check Docker from WSL.** Open Ubuntu and run `docker version`. It must list both a Client and a
+   Server; if the Server is missing, Docker Desktop isn't running or WSL Integration is off.
+5. **Get the code** where you normally keep it on Windows (for example clone it to your Desktop with
+   Git for Windows or your IDE). From Ubuntu it is under `/mnt/c/...`:
+   ```sh
+   cd /mnt/c/Users/<you>/Desktop/<checkout>
+   ```
+6. **Build and start the stack:**
+   ```sh
+   bash dev/build/build.sh local
+   ```
+   The first run downloads the Node and PostgreSQL images, builds the frontend and runs every
+   migration, so allow 10–15 minutes. Later runs are much faster.
+7. **Open the wiki** at http://localhost:8080 and sign in as `admin@example.com` / `localadmin`. Mail
+   the wiki sends lands in the inbox at http://localhost:8026, once **Admin → Mail** is set to host
+   `mailpit`, port `1025`, TLS off, no credentials.
+
+After that:
+
+- **Test a change:** edit the checkout from Windows as usual, then run `bash dev/build/build.sh local`
+  again (add `--skip-ui` when only `backend/` changed). Your test data is kept.
+- **Stop it:** `bash dev/build/build.sh down`. **Start over with an empty wiki:**
+  `bash dev/build/build.sh reset`, then `local`.
+- **Test against real content:** drop a database snapshot in `dev/build/local/seed/db/` before the
+  first run; see [Database snapshots](#database-snapshots-devbuildlocalseeddb).
+- **Something failed:** see [Troubleshooting](#troubleshooting).
+
+You don't need Node, npm or PostgreSQL in WSL, and nothing from the AWS sections below.
+
+## Quick start: push an image to Amazon ECR
+
+From a working local setup to an image in ECR. Do steps 1–4 of the local quick start first (WSL,
+memory, Docker Desktop, `docker version`). The details are under [WSL](#wsl-only-needed-for-ecr) and
+[Mode 2](#mode-2-push-to-amazon-ecr).
+
+1. **Get access from an AWS administrator.** They create the `wiki` repository and give you push
+   rights to it, once ([`AWS-IAM.md`](./AWS-IAM.md) sections 1 and 2). Ask them for the account ID,
+   the region, and whether you sign in through IAM Identity Center (SSO) or with access keys.
+2. **Install the AWS CLI v2** in Ubuntu:
+   ```sh
+   sudo apt update && sudo apt install -y unzip
+   curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
+   unzip -q awscliv2.zip && sudo ./aws/install && rm -rf aws awscliv2.zip
+   ```
+3. **Sign in to AWS.**
+   - **SSO:** `aws configure sso` (name the profile e.g. `wiki`), then `export AWS_PROFILE=wiki` (add
+     it to `~/.bashrc` to keep it) and `aws sso login`. Run `aws sso login` again whenever the session
+     expires.
+   - **Access keys:** `aws configure`, entering the key pair and the region.
+
+   Check with `aws sts get-caller-identity` and
+   `aws ecr describe-repositories --repository-names wiki --region <region>`.
+4. **Let Docker push with your AWS sign-in**, so you never run `docker login`:
+   ```sh
+   sudo apt install -y amazon-ecr-credential-helper
+   ```
+   Then add your registry to `~/.docker/config.json` in Ubuntu, keeping what is already there:
+   ```json
+   {
+     "credsStore": "desktop.exe",
+     "credHelpers": {
+       "<account>.dkr.ecr.<region>.amazonaws.com": "ecr-login"
+     }
+   }
+   ```
+5. **Build and push**, from the checkout:
+   ```sh
+   cd /mnt/c/Users/<you>/Desktop/<checkout>
+   export ECR_REGISTRY=<account>.dkr.ecr.<region>.amazonaws.com
+   bash dev/build/build.sh ecr
+   ```
+   It checks your AWS sign-in, builds the frontend, blocks and image, and pushes two tags:
+   `<commit>-<yyyymmddhhmm>` and `latest`. The last lines print both. What is pushed is what is on
+   disk, uncommitted changes included.
+6. **Deploy** by giving the EC2 instance the dated tag; see [On the EC2 instance](#on-the-ec2-instance).
+
+Each later push is just step 5, after `aws sso login` if your session has expired. Add `--skip-ui`
+when only `backend/` changed since the last build. For a Graviton (ARM) instance, set
+`PLATFORM=linux/arm64`; see [Mode 2](#mode-2-push-to-amazon-ecr).
+
+## Files
+
 | File | What it is |
 | ---- | ---------- |
 | `dev/build/Dockerfile` | The production image. Copies the built frontend and blocks; does not build them |
@@ -198,6 +291,7 @@ More examples of what a file can set:
 | Site title | `PUT /sites/{siteId}` with `{ "title": "Test Wiki" }` |
 | Theme CSS | `PUT /sites/{siteId}/theme` with `{ "injectCSS": "…" }` |
 | Allowed email regex on the local login | `PUT /authentication/strategies/{localAuthId}` with `{ "allowedEmailRegex": "^[^@]+@(?:example\\.com)$" }` |
+| Allowed email domains on the local login | `PUT /authentication/strategies/{localAuthId}` with `{ "allowedEmailDomains": ["example.com"] }` |
 | Upload size | `PUT /system/security` with `{ "uploadMaxFileSize": 52428800 }` and `"restart": true` |
 
 The preload signs in as `WIKI_ADMIN_EMAIL` / `WIKI_ADMIN_PASS`. It tries exactly once, because the
